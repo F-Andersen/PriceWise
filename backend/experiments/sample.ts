@@ -21,7 +21,8 @@ import { extractZakazProduct } from '../src/modules/priceMonitoring/zakazCatalog
 import { volumeLabel } from '../src/modules/priceMonitoring/zakazCategoryCrawl';
 import { BOT_HEADERS, REQUEST_DELAY_MS, sleep } from '../src/modules/priceMonitoring/zakazStores';
 import { BANDS, bandOf, variantOf, type Item, type SampledPair } from './matching';
-import { labelerHtml, type Card, type LabelRow } from './labeler';
+import { type Card, type LabelRow } from './labeler';
+import { writeLabeler } from './render';
 import { mulberry32, shuffle } from './sampling';
 
 const arg = (name: string, fallback: string) => process.argv.find((v) => v.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -158,9 +159,9 @@ async function main() {
   fs.mkdirSync(options.out, { recursive: true });
   const meta = { datasetId, createdAt: new Date().toISOString(), commit, options, skipped: [...gtin.skipped, ...weighed.skipped] };
   fs.writeFileSync(path.join(options.out, 'pairs.json'), JSON.stringify({ meta, pairs }, null, 2));
-  fs.writeFileSync(path.join(options.out, 'labeler.html'), labelerHtml(datasetId, display));
+  writeLabeler(options.out, { datasetId, rows: display });
   const csv = ['id;label;comment', ...display.map((r) => `${r.id};;`)].join('\r\n');
-  fs.writeFileSync(path.join(options.out, 'labels-blank.csv'), '﻿' + csv);
+  fs.writeFileSync(path.join(options.out, 'labels-blank.csv'), '\uFEFF' + csv);
   console.log(JSON.stringify({ out: options.out, datasetId, partA: a.pairs.length, gtin: gtin.pairs.length, weighed: weighed.pairs.length, skipped: meta.skipped.length }));
 }
 

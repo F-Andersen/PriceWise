@@ -20,6 +20,7 @@
     "matches:prod": "node dist/src/modules/priceMonitoring/runMatchReview.js",
     "experiment:sample": "tsx experiments/sample.ts",
     "experiment:evaluate": "tsx experiments/evaluate.ts",
+    "experiment:render": "tsx experiments/render.ts",
     "experiment:test": "node --import tsx --test \"experiments/**/*.test.ts\"",
     "experiment:typecheck": "tsc -p experiments --noEmit"
   },
