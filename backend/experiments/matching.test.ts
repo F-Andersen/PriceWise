@@ -58,3 +58,15 @@ test('labeler page escapes data so a product name cannot close the script', () =
   const html = labelerHtml('x', [{ id: 'A-1', left: { stores: 'S', name: '</script><b>', brand: '', volume: '', category: '', url: '', image: null }, right: { stores: 'T', name: 'n', brand: '', volume: '', category: '', url: '', image: null } }]);
   assert.ok(!html.includes('</script><b>'));
 });
+
+test('labeler data survives a rebuild from the old page', async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const { readLabelerData, writeLabeler } = await import('./render');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'labeler-'));
+  const rows = [{ id: 'A-1', left: { stores: 'S', name: 'Йогурт <b>', brand: 'B', volume: '300 г', category: 'c', url: '', image: null }, right: { stores: 'T', name: 'n', brand: '', volume: '', category: '', url: '', image: null } }];
+  fs.writeFileSync(path.join(dir, 'labeler.html'), labelerHtml('ds1', rows));
+  assert.deepEqual(readLabelerData(dir), { datasetId: 'ds1', rows });
+  writeLabeler(dir, { datasetId: 'ds1', rows });
+  assert.ok(fs.existsSync(path.join(dir, 'labeler-data.json')));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
