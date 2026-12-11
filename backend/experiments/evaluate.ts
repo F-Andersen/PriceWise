@@ -9,12 +9,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { candidate, currentDecision, decide, gtinDecision, metrics, nameDecision, wilson, type Decision, type Pair, type Parameters, type SampledPair } from './matching';
+import { candidate, currentDecision, decide, gtinDecision, metrics, nameDecision, pagesShowDifferentGtin, wilson, type Decision, type Pair, type Parameters, type SampledPair } from './matching';
 import { parseLabels } from './sampling';
 
 const [pairsPath, labelsPath] = process.argv.slice(2).filter((v) => !v.startsWith('--'));
 if (!labelsPath) throw new Error('Usage: npm run experiment:evaluate -- pairs.json labels.csv [--allow-partial]');
 const outDir = path.dirname(labelsPath);
+/** --name=report-v2 writes report-v2.json and report-v2.md, keeping an earlier report. */
+const outName = process.argv.find((v) => v.startsWith('--name='))?.split('=')[1] ?? 'report';
 const num = (v: number) => String(v).replace('.', ',');
 const sha = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
@@ -78,9 +80,12 @@ const byBand = bands.map((band) => {
   };
 });
 const checkBy = (basis: 'gtin' | 'weighed') => {
-  const rows = check.filter((r) => r.id.startsWith(`B-${basis}-`));
+  const all = check.filter((r) => r.id.startsWith(`B-${basis}-`));
+  // Only GTIN merges are checked this way: weighed goods have different store codes by nature.
+  const stale = basis === 'gtin' ? all.filter((r) => pagesShowDifferentGtin(r.a, r.b)) : [];
+  const rows = all.filter((r) => !stale.includes(r));
   const ok = rows.filter((r) => r.label === 1).length;
-  return { n: rows.length, correct: ok, precision: rows.length ? ok / rows.length : null, ci: wilson(ok, rows.length), unsure: unsure.filter((r) => r.id.startsWith(`B-${basis}-`)).length };
+  return { n: rows.length, correct: ok, precision: rows.length ? ok / rows.length : null, ci: wilson(ok, rows.length), unsure: unsure.filter((r) => r.id.startsWith(`B-${basis}-`)).length, stalePages: stale.map((r) => r.id) };
 };
 
 const report = {
@@ -101,7 +106,8 @@ const report = {
     'Частина A — збагачений набір: однакова кількість пар у кожній смузі схожості назви, тому частка збігів у ньому вища, ніж у каталозі. Показники описують поведінку методів на таких парах, а не частку помилок у всьому каталозі.',
     'Пари без жодного спільного слова в назві у вибірку не потрапляють.',
     'Пара, яку метод відкладає на перевірку, не вважається злитою (FN або TN). Охоплення з чергою додає збіги, що потрапили до черги ручної перевірки.',
-    'Частина B перевіряє злиття, які PriceWise уже виконав; точність тут — частка пар, підтверджених розмітником.'
+    'Частина B перевіряє злиття, які PriceWise уже виконав; точність тут — частка пар, підтверджених розмітником.',
+    'Пари частини B, де сторінки двох магазинів зараз показують різні штрихкоди, виключено: збережене посилання веде на інший товар, тож пара не перевіряє злиття. Так само робить збирач цін.'
   ]
 };
 
@@ -132,6 +138,8 @@ md.push('| Підстава злиття | Пар | Підтверджено | �
 for (const [title, c] of [['Однаковий GTIN', report.mergedCheck.gtin], ['Правило вагових товарів', report.mergedCheck.weighed]] as const) {
   md.push(`| ${title} | ${c.n} | ${c.correct} | ${pct(c.precision)} | ${ci(c.ci)} | ${c.unsure} |`);
 }
+const stale = report.mergedCheck.gtin.stalePages.length;
+if (stale) md.push('', `Виключено пар зі злиттям за GTIN: ${stale}. Сторінка одного з магазинів тепер показує товар з іншим штрихкодом.`);
 md.push('', '## За категоріями (тест)', '');
 md.push('| Категорія | Пар | Збігів | F1 назва | F1 чинний | F1 Sim/Q |', '|---|---:|---:|---:|---:|---:|');
 for (const row of byCategory) {
@@ -140,6 +148,6 @@ for (const row of byCategory) {
 }
 md.push('', '## Обмеження', '', ...report.notes.map((n) => `- ${n}`), '');
 
-fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
-fs.writeFileSync(path.join(outDir, 'report.md'), md.join('\n'));
+fs.writeFileSync(path.join(outDir, `${outName}.json`), JSON.stringify(report, null, 2));
+fs.writeFileSync(path.join(outDir, `${outName}.md`), md.join('\n'));
 console.log(md.join('\n'));

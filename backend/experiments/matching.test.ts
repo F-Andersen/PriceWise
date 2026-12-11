@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { currentDecision, decide, metrics, nameDecision, scores, variantOf, wilson, type Item } from './matching';
+import { currentDecision, decide, metrics, nameDecision, pagesShowDifferentGtin, scores, variantOf, wilson, type Item } from './matching';
 import { allocate, mulberry32, parseLabels, shuffle } from './sampling';
 import { labelerHtml } from './labeler';
 
@@ -37,6 +37,11 @@ test('current algorithm: same global GTIN merges, look-alike names go to review'
 test('current algorithm merges loose produce by the weighed-goods key', () => {
   const a = { ...item, name: 'Капуста цвітна вагова', volume: 'за 1 кг', barcode: 'novus:1', brand: '' };
   assert.equal(currentDecision(a, { ...a, name: 'Капуста цвітна Україна', barcode: 'metro:2', storeIds: ['b'] }), 'same');
+});
+test('a merged product whose store page now shows another barcode is recognised', () => {
+  assert.equal(pagesShowDifferentGtin({ ...item, barcode: '8711000625804' }, { ...item, barcode: '8711000567005' }), true);
+  assert.equal(pagesShowDifferentGtin({ ...item, barcode: '8711000567005' }, { ...item, barcode: '08711000567005' }), false);
+  assert.equal(pagesShowDifferentGtin({ ...item, barcode: 'novus:1' }, { ...item, barcode: 'metro:2' }), false);
 });
 test('wilson interval stays inside [0, 1]', () => {
   const [lo, hi] = wilson(10, 10)!;
