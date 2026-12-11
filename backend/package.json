@@ -21,6 +21,7 @@
     "experiment:sample": "tsx experiments/sample.ts",
     "experiment:evaluate": "tsx experiments/evaluate.ts",
     "experiment:render": "tsx experiments/render.ts",
+    "experiment:agreement": "tsx experiments/agreement.ts",
     "experiment:test": "node --import tsx --test \"experiments/**/*.test.ts\"",
     "experiment:typecheck": "tsc -p experiments --noEmit"
   },

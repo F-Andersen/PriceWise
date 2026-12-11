@@ -75,3 +75,18 @@ test('labeler data survives a rebuild from the old page', async () => {
   assert.ok(fs.existsSync(path.join(dir, 'labeler-data.json')));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('cohen kappa matches a worked example and handles one-label raters', async () => {
+  const { cohenKappa, compareLabels, kappaWording } = await import('./agreement');
+  const pairs: Array<[0 | 1, 0 | 1]> = [
+    ...Array.from({ length: 20 }, () => [1, 1] as [0 | 1, 0 | 1]), ...Array.from({ length: 15 }, () => [0, 0] as [0 | 1, 0 | 1]),
+    ...Array.from({ length: 5 }, () => [1, 0] as [0 | 1, 0 | 1]), ...Array.from({ length: 10 }, () => [0, 1] as [0 | 1, 0 | 1])
+  ];
+  const k = cohenKappa(pairs)!;
+  assert.equal(k.observed, 0.7); assert.equal(k.expected, 0.5); assert.ok(Math.abs(k.kappa! - 0.4) < 1e-12);
+  assert.equal(kappaWording(k.kappa), 'слабка');
+  assert.equal(cohenKappa([[1, 1], [1, 1]])!.kappa, null);
+  type L = 0 | 1 | '?';
+  const r = compareLabels(new Map<string, L>([['a', 1], ['b', 0], ['c', '?']]), new Map<string, L>([['a', 1], ['b', 1], ['c', 0]]));
+  assert.deepEqual(r.unsure, ['c']); assert.deepEqual(r.disagreements, ['b']); assert.equal(r.stats!.n, 2);
+});
