@@ -18,3 +18,6 @@ diploma/
 
 # Price collection lock
 .price-collection.lock
+
+# Experiment snapshots and labels (store data)
+backend/experiments/data/

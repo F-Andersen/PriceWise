@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, metrics, scores, type Item } from './matching';
-const item: Item = { id: 'a', name: 'Йогурт Молокія', brand: 'Молокія', volume: '300 г', variant: 'полуниця', category: 'йогурти', barcode: '', storeIds: ['a'] };
+import { currentDecision, decide, metrics, nameDecision, scores, variantOf, wilson, type Item } from './matching';
+import { allocate, mulberry32, parseLabels, shuffle } from './sampling';
+import { labelerHtml } from './labeler';
+
+const item: Item = { id: 'a', name: 'Йогурт Молокія', brand: 'Молокія', volume: '300 г', variant: 'полуниц', category: 'йогурти', barcode: '', storeIds: ['a'] };
 const parameters = { weights: [1, 1, 1, 1] as [number, number, number, number], low: .3, high: .85, minCoverage: .75 };
+
 test('missing attributes reduce Q instead of manufacturing agreement', () => {
   const s = scores(item, { ...item, brand: '', variant: '', volume: '' }, parameters);
   assert.equal(s.sim, 1); assert.equal(s.coverage, .25);
@@ -12,7 +16,45 @@ test('different pack/variant blocks merge despite a perfect name', () => {
   assert.equal(decide(item, { ...item, volume: '770 г' }, parameters), 'different');
   assert.equal(decide(item, { ...item, variant: 'абрикос' }, parameters), 'different');
 });
-test('a deferred true pair counts against automatic recall', () => {
-  const m = metrics([{ id: 'x', group: 'x', label: 1, a: item, b: item }], () => 'review');
-  assert.equal(m.fn, 1); assert.equal(m.recall, 0); assert.equal(m.precision, null); assert.equal(m.reviewRate, 1);
+test('a deferred true pair counts against automatic recall but reaches the queue', () => {
+  const m = metrics([{ id: 'x', group: 'x', part: 'A', split: 'test', label: 1, a: item, b: item }], () => 'review');
+  assert.equal(m.fn, 1); assert.equal(m.recall, 0); assert.equal(m.precision, null); assert.equal(m.reviewRate, 1); assert.equal(m.reachRecall, 1);
+});
+test('variant reads flavour and fat share from the name', () => {
+  assert.equal(variantOf('Йогурт Молокія полуниця 2,5% 300г'), '2.5% полуниц');
+  assert.equal(variantOf('Хліб білий'), '');
+});
+test('name baseline ignores pack size, which is why it merges different packs', () => {
+  const a = { ...item, name: 'Йогурт Молокія абрикос 250г' }, b = { ...item, name: 'Йогурт Молокія абрикос 770г', storeIds: ['b'] };
+  assert.equal(nameDecision(a, b, 0.9), 'same');
+});
+test('current algorithm: same global GTIN merges, look-alike names go to review', () => {
+  const a = { ...item, barcode: '4820000000000' };
+  assert.equal(currentDecision(a, { ...a, storeIds: ['b'] }), 'same');
+  assert.equal(currentDecision({ ...item, barcode: 'x:1' }, { ...item, id: 'b', barcode: 'y:2', storeIds: ['b'] }), 'review');
+  assert.equal(currentDecision({ ...item, barcode: 'x:1' }, { ...item, id: 'b', barcode: 'y:2', volume: '770 г', storeIds: ['b'] }), 'different');
+});
+test('current algorithm merges loose produce by the weighed-goods key', () => {
+  const a = { ...item, name: 'Капуста цвітна вагова', volume: 'за 1 кг', barcode: 'novus:1', brand: '' };
+  assert.equal(currentDecision(a, { ...a, name: 'Капуста цвітна Україна', barcode: 'metro:2', storeIds: ['b'] }), 'same');
+});
+test('wilson interval stays inside [0, 1]', () => {
+  const [lo, hi] = wilson(10, 10)!;
+  assert.ok(lo > 0.65 && lo < 0.75); assert.equal(hi, 1);
+  assert.equal(wilson(0, 0), null);
+});
+test('sampling is reproducible and allocation keeps the total', () => {
+  assert.deepEqual(shuffle([1, 2, 3, 4, 5], mulberry32(7)), shuffle([1, 2, 3, 4, 5], mulberry32(7)));
+  const quota = allocate(new Map([['a', 100], ['b', 50], ['c', 10]]), 20);
+  assert.equal([...quota.values()].reduce((s, v) => s + v, 0), 20);
+  assert.ok(quota.get('c')! >= 1 && quota.get('a')! > quota.get('b')!);
+});
+test('labels parse from the page export and from Excel', () => {
+  const labels = parseLabels('﻿id;label;comment\r\nA-1;1;\r\nA-2;0;"інший смак; 2%"\r\nB-1;?;\r\nB-2;;\r\n');
+  assert.deepEqual([...labels], [['A-1', 1], ['A-2', 0], ['B-1', '?']]);
+  assert.throws(() => parseLabels('id,label\nA-1,так\n'), /Bad label/);
+});
+test('labeler page escapes data so a product name cannot close the script', () => {
+  const html = labelerHtml('x', [{ id: 'A-1', left: { stores: 'S', name: '</script><b>', brand: '', volume: '', category: '', url: '', image: null }, right: { stores: 'T', name: 'n', brand: '', volume: '', category: '', url: '', image: null } }]);
+  assert.ok(!html.includes('</script><b>'));
 });
