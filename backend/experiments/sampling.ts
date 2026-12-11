@@ -34,8 +34,8 @@ export function allocate(sizes: Map<string, number>, total: number): Map<string,
   return result;
 }
 
-/** Reads the id and label columns of a CSV saved by the labeling page or by Excel (; or ,). */
-export function parseLabels(text: string): Map<string, 0 | 1 | '?'> {
+/** Reads the id and label (or another named) columns of a CSV saved by the labeling page or by Excel (; or ,). */
+export function parseLabels(text: string, column = 'label'): Map<string, 0 | 1 | '?'> {
   const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
   if (!lines.length) throw new Error('Empty labels file');
   const delimiter = lines[0].includes(';') ? ';' : ',';
@@ -53,8 +53,8 @@ export function parseLabels(text: string): Map<string, 0 | 1 | '?'> {
     return out.map((c) => c.trim());
   };
   const header = cells(lines[0]).map((h) => h.toLowerCase());
-  const idCol = header.indexOf('id'), labelCol = header.indexOf('label');
-  if (idCol < 0 || labelCol < 0) throw new Error('Labels file needs id and label columns');
+  const idCol = header.indexOf('id'), labelCol = header.indexOf(column);
+  if (idCol < 0 || labelCol < 0) throw new Error(`Labels file needs id and ${column} columns`);
   const labels = new Map<string, 0 | 1 | '?'>();
   for (const line of lines.slice(1)) {
     const row = cells(line);
