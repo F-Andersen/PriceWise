@@ -130,6 +130,11 @@ async function partB(rows: Row[], kind: 'gtin' | 'weighed', count: number) {
       sides.push({ source, name: p.title, brand: p.producer?.trademark ?? '', volume: volumeLabel(p), ean: p.ean });
     }
     if (sides.length < 2) continue;
+    // A saved link that now leads to another barcode cannot test the merge; the collector skips it too.
+    if (kind === 'gtin' && options.fetch && sides[0].ean.padStart(14, '0') !== sides[1].ean.padStart(14, '0')) {
+      skipped.push({ product: row.id, reason: `pages show different barcodes: ${sides[0].ean} / ${sides[1].ean}` });
+      continue;
+    }
     const id = `B-${kind}-${row.id}`;
     const [a, b] = sides.map((s) => ({ ...item(row, [s.source], s.name, s.brand, s.volume), barcode: s.ean }));
     pairs.push({ id, group: id, part: 'B', split: 'check', a, b });

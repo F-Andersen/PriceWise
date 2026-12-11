@@ -38,6 +38,16 @@ export function nameSimilarity(a: string, b: string): number {
   return union ? [...x].filter((t) => y.has(t)).length / union : 0;
 }
 
+/**
+ * A merged product whose two store pages now show different barcodes: the saved link
+ * leads to another item (the store replaced it). Such a pair says nothing about whether
+ * the merge was right, so the merge check leaves it out, as the price collector does.
+ */
+export function pagesShowDifferentGtin(a: Item, b: Item): boolean {
+  const x = classifyBarcode(a.barcode), y = classifyBarcode(b.barcode);
+  return x.gtin14 !== null && y.gtin14 !== null && x.gtin14 !== y.gtin14;
+}
+
 export function gtinDecision(a: Item, b: Item): Decision {
   const x = classifyBarcode(a.barcode), y = classifyBarcode(b.barcode);
   return x.kind === 'global' && y.kind === 'global' ? (x.gtin14 === y.gtin14 ? 'same' : 'different') : 'review';
