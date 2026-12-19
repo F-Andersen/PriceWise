@@ -24,6 +24,7 @@ import { BANDS, bandOf, variantOf, type Item, type SampledPair } from './matchin
 import { type Card, type LabelRow } from './labeler';
 import { writeLabeler } from './render';
 import { mulberry32, shuffle } from './sampling';
+import { groupedSplit } from './groupedSplit';
 
 const arg = (name: string, fallback: string) => process.argv.find((v) => v.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
 const options = {
@@ -94,12 +95,10 @@ async function partA(rows: Row[]) {
     pairs.push({ id, group: id, part: 'A', split: 'calibration', stratum: band, a: item(seed, seed.sources), b: item(other, other.sources) });
     cards.push([id, card(seed, seed.sources), card(other, other.sources)]);
   }
-  // Half of each band goes to the test part, in random order.
-  for (const band of fill.keys()) {
-    shuffle(pairs.filter((p) => p.stratum === band), random).forEach((p, i) => { p.split = i % 2 ? 'test' : 'calibration'; });
-  }
+  // Keep related product records in the same fold; labels are not involved.
+  const grouped = groupedSplit(pairs, options.seed);
   console.log(`A bands: ${JSON.stringify(Object.fromEntries(fill))}`);
-  return { pairs, cards };
+  return { pairs: grouped.pairs, cards };
 }
 
 async function readPage(url: string) {
