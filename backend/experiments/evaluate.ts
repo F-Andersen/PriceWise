@@ -11,6 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { candidate, currentDecision, decide, gtinDecision, metrics, nameDecision, pagesShowDifferentGtin, wilson, type Decision, type Pair, type Parameters, type SampledPair } from './matching';
 import { parseLabels } from './sampling';
+import { assertGroupedSeparation } from './groupedSplit';
 
 const [pairsPath, labelsPath] = process.argv.slice(2).filter((v) => !v.startsWith('--'));
 if (!labelsPath) throw new Error('Usage: npm run experiment:evaluate -- pairs.json labels.csv [--allow-partial]');
@@ -22,6 +23,8 @@ const sha = (file: string) => crypto.createHash('sha256').update(fs.readFileSync
 
 const { meta, pairs: sampled } = JSON.parse(fs.readFileSync(pairsPath, 'utf8')) as { meta: Record<string, unknown>; pairs: SampledPair[] };
 const labels = parseLabels(fs.readFileSync(labelsPath, 'utf8'));
+// Check all sampled rows, including uncertain labels, before fitting any parameter.
+assertGroupedSeparation(sampled);
 const unknown = [...labels.keys()].filter((id) => !sampled.some((p) => p.id === id));
 if (unknown.length) throw new Error(`Labels for pairs that are not in the sample: ${unknown.slice(0, 5).join(', ')}`);
 const unlabelled = sampled.filter((p) => !labels.has(p.id));
@@ -89,6 +92,7 @@ const checkBy = (basis: 'gtin' | 'weighed') => {
 };
 
 const report = {
+  evaluationCodeSha256: sha(__filename),
   dataset: {
     sample: meta, pairsSha256: sha(pairsPath), labelsSha256: sha(labelsPath),
     sampled: sampled.length, labelled: labelled.length, unsure: unsure.length, unlabelled: unlabelled.length,
@@ -103,6 +107,8 @@ const report = {
   byBand,
   mergedCheck: { gtin: checkBy('gtin'), weighed: checkBy('weighed') },
   notes: [
+    'Калібрування й тест розділено за транзитивними атрибутними групами; перевірка включає всі пари частини A, навіть із невизначеними мітками. Невідомі семантичні дублікати ці правила можуть не розпізнати.',
+    'Якщо цей набір отримано повторним розбиттям раніше досліджених пар, результати є корекційним повторним аналізом, а не перевіркою на новому невідомому тесті. Поле sample.commit описує походження вибірки; evaluationCodeSha256 фіксує фактичний оцінювач.',
     'Частина A — збагачений набір: однакова кількість пар у кожній смузі схожості назви, тому частка збігів у ньому вища, ніж у каталозі. Показники описують поведінку методів на таких парах, а не частку помилок у всьому каталозі.',
     'Пари без жодного спільного слова в назві у вибірку не потрапляють.',
     'Пара, яку метод відкладає на перевірку, не вважається злитою (FN або TN). Охоплення з чергою додає збіги, що потрапили до черги ручної перевірки.',
@@ -115,7 +121,7 @@ const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toFixed(1).
 const ci = (v: [number, number] | null) => (v ? `${pct(v[0])}–${pct(v[1])}` : '—');
 const md: string[] = [];
 md.push('# Результати перевірки зіставлення', '');
-md.push(`Набір ${String(meta.datasetId)}, зріз ${String(meta.createdAt).slice(0, 10)}, код ${String(meta.commit)}. Розмічено ${labelled.length} пар, «не можу визначити» — ${unsure.length}, без мітки — ${unlabelled.length}.`, '');
+md.push(`Набір ${String(meta.datasetId)}, дата підготовки ${String(meta.createdAt).slice(0, 10)}, SHA-256 коду оцінювання ${report.evaluationCodeSha256}. Розмічено ${labelled.length} пар, «не можу визначити» — ${unsure.length}, без мітки — ${unlabelled.length}.`, '');
 md.push(`Частина для налаштування: пар — ${report.dataset.calibration.pairs}, з них збігів — ${report.dataset.calibration.positives}. Тестова частина: пар — ${report.dataset.test.pairs}, з них збігів — ${report.dataset.test.positives}.`, '');
 md.push('## Тестова частина', '');
 md.push('| Метод | TP | FP | FN | TN | P | 95 % ДІ P | R | 95 % ДІ R | F1 | На перевірку |', '|---|---:|---:|---:|---:|---:|---|---:|---|---:|---:|');
